@@ -14,20 +14,20 @@ async function readFile(name, key, progress) {
   if (!response.ok) throw Error('Download failed');
   const length = Number(response.headers.get('Content-Length'));
   let bytes;
-  if (progress && response.body && length > 0 && length < 64000000) {
+  if (progress && response.body && length > 0) {
     const reader = response.body.getReader();
-    bytes = new Uint8Array(length);
+    // The CDN may report a gzip length while the browser yields decoded bytes.
+    const chunks = [];
     progress.max = length;
     progress.value = 0;
-    let offset = 0;
     while (true) {
       const { value, done } = await reader.read();
       if (done) break;
-      bytes.set(value, offset);
-      offset += value.length;
-      progress.value = offset;
+      chunks.push(value);
+      progress.value += value.byteLength;
     }
-    if (offset !== length) throw Error('Incomplete download');
+    bytes = new Uint8Array(await new Blob(chunks).arrayBuffer());
+    progress.value = length;
   } else {
     bytes = new Uint8Array(await response.arrayBuffer());
   }
